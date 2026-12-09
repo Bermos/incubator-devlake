@@ -122,6 +122,11 @@ func CreateAsyncApiClient(
 	if err != nil {
 		return nil, errors.Default.Wrap(err, "failed to create scheduler")
 	}
+	// share the rate limit with other clients of the same connection
+	if key := apiClient.GetRateLimitKey(); key != "" && taskCtx.GetConfig("API_RATE_LIMIT_SHARED") != "false" {
+		scheduler.sharedPacer = sharedPacerFor(key, tickInterval)
+		logger.Info("sharing the rate limit of %s with other tasks in this process", key)
+	}
 
 	// finally, wrap around api client with async semantic
 	return &ApiAsyncClient{
