@@ -53,6 +53,8 @@ type WorkerScheduler struct {
 	counter      int32
 	logger       log.Logger
 	tickInterval time.Duration
+	// sharedPacer, when set, also paces this scheduler together with others
+	sharedPacer *sharedPacer
 }
 
 //var callframeEnabled = os.Getenv("ASYNC_CF") == "true"
@@ -108,6 +110,11 @@ func (s *WorkerScheduler) SubmitBlocking(task func() errors.Error) {
 		case <-s.ctx.Done():
 			panic(s.ctx.Err())
 		case <-s.ticker.C:
+			if s.sharedPacer != nil {
+				if err := s.sharedPacer.Wait(s.ctx); err != nil {
+					panic(err)
+				}
+			}
 			err := task()
 			if err != nil {
 				panic(err)
