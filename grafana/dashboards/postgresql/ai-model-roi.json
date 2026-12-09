@@ -26,7 +26,7 @@
       "targetBlank": true,
       "title": "Kiro Usage Dashboard",
       "type": "link",
-      "url": "/d/kiro_user_report"
+      "url": "/d/kiro_user_report-pg"
     }
   ],
   "panels": [

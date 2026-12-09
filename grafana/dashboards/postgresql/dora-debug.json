@@ -18,7 +18,7 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
-  "id": 44,
+  "id": null,
   "links": [],
   "liveNow": false,
   "panels": [
@@ -40,7 +40,7 @@
           "showLineNumbers": false,
           "showMiniMap": false
         },
-        "content": "This dashboard is designed to validate the [DORA dashboard](/grafana/d/qNo8_0M4z/dora?orgId=1).",
+        "content": "This dashboard is designed to validate the [DORA dashboard](/grafana/d/qNo8_0M4z-pgr6/dora?orgId=1).",
         "mode": "markdown"
       },
       "pluginVersion": "13.0.2",

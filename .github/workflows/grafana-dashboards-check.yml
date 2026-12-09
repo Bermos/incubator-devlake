@@ -35,3 +35,5 @@ jobs:
               echo "There are dashboards which use mysql uid as datasource"
               exit 1
           fi
+      - name: Check grafana dashboards can be imported into another Grafana
+        run: python3 grafana/scripts/check-dashboards.py grafana/dashboards
