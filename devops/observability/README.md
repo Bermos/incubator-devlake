@@ -182,6 +182,45 @@ Limitations, by design or for now:
 * SQL statements get no spans: a single pipeline issues far too many.
 * Python plugins are not instrumented.
 
+## Dashboard and alerts
+
+[`grafana-dashboard.json`](grafana-dashboard.json) is a Grafana dashboard for
+these metrics. Import it in Grafana (*Dashboards → New → Import*) and pick a
+Prometheus data source; it does not need DevLake's own Grafana or database.
+Its sections:
+
+* **Pipelines and tasks**: what is running, how long pipelines and tasks take,
+  failed pipelines.
+* **Subtasks: where the time goes**: time spent per subtask, a table with total
+  time, runs, average and p95 duration, records per run and records per second
+  of every subtask, and throughput over time.
+* **Regressions: this week vs last week**: every subtask's average duration and
+  records per run compared with the same window one week earlier.
+* **Data source APIs**: request rate, error ratio, latency, retries, and the
+  time requests wait in DevLake's own rate limiter compared with the time on
+  the wire.
+* **Database**: time per table and operation, statement latency, connection
+  pool usage and waits.
+* **DevLake REST API and process**: API latency per route, memory, CPU.
+
+The `window` variable sets the window for per-run averages and the
+week-over-week comparison; it should cover several runs of each subtask
+(the default is one day).
+
+[`prometheus-alerts.yaml`](prometheus-alerts.yaml) holds example Prometheus
+alerting rules (`rule_files` in `prometheus.yml`, or the ruler of Mimir,
+Thanos or Grafana Cloud). Both compare a subtask's last day with the same day
+one week earlier:
+
+| Alert | Fires when | Usual cause |
+|---|---|---|
+| `DevLakeSubtaskSlowerPerRecord` | a run takes more than twice as long while processing about as many records (and more than a minute) | each record got more expensive: a missing index on a growing table, database contention, a slower data source, DevLake's own rate limit, or a framework regression |
+| `DevLakeSubtaskWorkPerRunGrowing` | an extractor or converter processes 1.5x as many records per run (and takes more than a minute) | the subtask re-processes the whole history of its scope on every run instead of only what changed, see `backend/plugins/full_history_subtasks.txt` |
+
+The thresholds are starting points. Since metrics carry no scope ids, the
+per-run numbers are averages over all scopes; adding many new scopes in one
+week can move them too.
+
 ## Useful queries
 
 ```promql
