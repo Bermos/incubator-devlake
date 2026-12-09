@@ -157,5 +157,6 @@ func All() []plugin.MigrationScript {
 		new(expandDomainTextColumns),
 		new(addIdTokenToAuthSessions),
 		new(addIssueIdIndexToSprintIssues),
+		new(addTaskScopeLocks),
 	}
 }
