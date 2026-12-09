@@ -34,6 +34,8 @@ interface Props {
 
 export const PipelineActions = ({ pipeline, size = 'middle', onChange }: Props) => {
   const [operating, setOperating] = useState(false);
+  // the button's tooltip would otherwise sit on top of the open confirmation
+  const [confirming, setConfirming] = useState(false);
 
   const { id, status, totalTasks } = pipeline;
 
@@ -67,8 +69,9 @@ export const PipelineActions = ({ pipeline, size = 'middle', onChange }: Props) 
           okButtonProps={{ danger: true }}
           cancelText="Keep running"
           onConfirm={handleCancel}
+          onOpenChange={setConfirming}
         >
-          <Tooltip title="Cancel">
+          <Tooltip title="Cancel" open={confirming ? false : undefined}>
             <Button size={size} danger aria-label="Cancel pipeline" loading={operating} icon={<StopOutlined />} />
           </Tooltip>
         </Popconfirm>
