@@ -1,0 +1,232 @@
+/*
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package e2e
+
+import (
+	"context"
+	"sort"
+	"testing"
+	"time"
+
+	coremodels "github.com/apache/devlake/core/models"
+	"github.com/apache/devlake/core/models/common"
+	"github.com/apache/devlake/core/models/domainlayer/crossdomain"
+	"github.com/apache/devlake/core/models/domainlayer/ticket"
+	"github.com/apache/devlake/core/plugin"
+	"github.com/apache/devlake/core/runner"
+	"github.com/apache/devlake/helpers/e2ehelper"
+	contextimpl "github.com/apache/devlake/impls/context"
+	"github.com/apache/devlake/plugins/jira/impl"
+	"github.com/apache/devlake/plugins/jira/models"
+	"github.com/apache/devlake/plugins/jira/tasks"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	incConnectionId = uint64(7)
+	incBoardId      = uint64(70)
+	issueChanged    = uint64(1)  // re-extracted, keeps one label and gains one
+	issueCleared    = uint64(2)  // re-extracted, lost all its labels
+	issueUntouched  = uint64(3)  // not re-extracted
+	issueOtherBoard = uint64(99) // on another board only
+)
+
+// TestIssueChildConvertersIncremental checks that an incremental run of the issue child converters
+// (labels, sprint issues, worklogs, ...) only converts the children of issues re-extracted since
+// the previous run, replaces their old domain rows, and that a full sync converts everything.
+func TestIssueChildConvertersIncremental(t *testing.T) {
+	var jira impl.Jira
+	dataflowTester := e2ehelper.NewDataFlowTester(t, "jira", jira)
+	taskData := &tasks.JiraTaskData{
+		Options: &tasks.JiraOptions{ConnectionId: incConnectionId, BoardId: incBoardId},
+	}
+	dataflowTester.FlushTabler(&coremodels.SubtaskState{})
+	dataflowTester.FlushTabler(&coremodels.CollectorLatestState{})
+	dataflowTester.FlushTabler(&models.JiraIssue{})
+	dataflowTester.FlushTabler(&models.JiraBoardIssue{})
+	dataflowTester.FlushTabler(&models.JiraIssueLabel{})
+	dataflowTester.FlushTabler(&models.JiraSprintIssue{})
+	dataflowTester.FlushTabler(&ticket.IssueLabel{})
+	dataflowTester.FlushTabler(&ticket.SprintIssue{})
+
+	db := dataflowTester.Db
+	lastWeek := time.Now().Add(-7 * 24 * time.Hour)
+	for _, issueId := range []uint64{issueChanged, issueCleared, issueUntouched} {
+		require.NoError(t, db.Create(&models.JiraBoardIssue{ConnectionId: incConnectionId, BoardId: incBoardId, IssueId: issueId}).Error)
+	}
+	require.NoError(t, db.Create(&models.JiraBoardIssue{ConnectionId: incConnectionId, BoardId: incBoardId + 1, IssueId: issueOtherBoard}).Error)
+	for _, issueId := range []uint64{issueChanged, issueCleared, issueUntouched, issueOtherBoard} {
+		require.NoError(t, db.Create(&models.JiraIssue{
+			ConnectionId: incConnectionId, IssueId: issueId, Created: lastWeek, Updated: lastWeek,
+			NoPKModel: common.NoPKModel{CreatedAt: lastWeek, UpdatedAt: lastWeek},
+		}).Error)
+	}
+	addLabels(t, dataflowTester, issueChanged, "keep", "drop")
+	addLabels(t, dataflowTester, issueCleared, "gone")
+	addLabels(t, dataflowTester, issueUntouched, "stay")
+	addLabels(t, dataflowTester, issueOtherBoard, "elsewhere")
+	addSprintIssues(t, dataflowTester, 10, issueChanged, issueCleared, issueUntouched, issueOtherBoard)
+
+	// first run: no previous state, so a full sync of the board
+	runSubtaskKeepingState(t, dataflowTester, tasks.ConvertIssueLabelsMeta, taskData)
+	runSubtaskKeepingState(t, dataflowTester, tasks.ConvertSprintIssuesMeta, taskData)
+	assert.Equal(t, []string{"1:drop", "1:keep", "2:gone", "3:stay"}, domainLabels(t, dataflowTester))
+	assert.Equal(t, []string{"10:1", "10:2", "10:3"}, domainSprintIssues(t, dataflowTester),
+		"only sprint memberships of the board's issues are converted")
+
+	// the issue extractor runs again for two issues: it rewrites their tool rows and children
+	reextract := func(issueId uint64) {
+		require.NoError(t, db.Model(&models.JiraIssue{}).
+			Where("connection_id = ? AND issue_id = ?", incConnectionId, issueId).
+			Update("updated_at", time.Now()).Error)
+		require.NoError(t, db.Where("connection_id = ? AND issue_id = ?", incConnectionId, issueId).Delete(&models.JiraIssueLabel{}).Error)
+		require.NoError(t, db.Where("connection_id = ? AND issue_id = ?", incConnectionId, issueId).Delete(&models.JiraSprintIssue{}).Error)
+	}
+	reextract(issueChanged)
+	addLabels(t, dataflowTester, issueChanged, "keep", "new")
+	addSprintIssues(t, dataflowTester, 11, issueChanged)
+	reextract(issueCleared)
+	// a child row of an issue that was not extracted again must not be read by an incremental run
+	addLabels(t, dataflowTester, issueUntouched, "unseen")
+
+	runSubtaskKeepingState(t, dataflowTester, tasks.ConvertIssueLabelsMeta, taskData)
+	runSubtaskKeepingState(t, dataflowTester, tasks.ConvertSprintIssuesMeta, taskData)
+	assert.Equal(t, []string{"1:keep", "1:new", "3:stay"}, domainLabels(t, dataflowTester))
+	assert.Equal(t, []string{"11:1", "10:3"}, domainSprintIssues(t, dataflowTester))
+
+	// full sync: every child row of the board is converted again
+	dataflowTester.Subtask(tasks.ConvertIssueLabelsMeta, taskData)
+	assert.Equal(t, []string{"1:keep", "1:new", "3:stay", "3:unseen"}, domainLabels(t, dataflowTester))
+}
+
+// TestIssueRepoCommitConverterConfigChange checks that changing the remote link repo patterns of the
+// scope config makes the next run of convertIssueRepoCommits a full sync.
+func TestIssueRepoCommitConverterConfigChange(t *testing.T) {
+	var jira impl.Jira
+	dataflowTester := e2ehelper.NewDataFlowTester(t, "jira", jira)
+	scopeConfig := &models.JiraScopeConfig{}
+	taskData := &tasks.JiraTaskData{
+		Options: &tasks.JiraOptions{ConnectionId: incConnectionId, BoardId: incBoardId, ScopeConfig: scopeConfig},
+	}
+	dataflowTester.FlushTabler(&coremodels.SubtaskState{})
+	dataflowTester.FlushTabler(&models.JiraIssue{})
+	dataflowTester.FlushTabler(&models.JiraBoardIssue{})
+	dataflowTester.FlushTabler(&models.JiraIssueCommit{})
+	dataflowTester.FlushTabler(&crossdomain.IssueRepoCommit{})
+
+	db := dataflowTester.Db
+	lastWeek := time.Now().Add(-7 * 24 * time.Hour)
+	require.NoError(t, db.Create(&models.JiraBoardIssue{ConnectionId: incConnectionId, BoardId: incBoardId, IssueId: issueUntouched}).Error)
+	require.NoError(t, db.Create(&models.JiraIssue{
+		ConnectionId: incConnectionId, IssueId: issueUntouched, Created: lastWeek, Updated: lastWeek,
+		NoPKModel: common.NoPKModel{CreatedAt: lastWeek, UpdatedAt: lastWeek},
+	}).Error)
+	const commitUrl = "https://git.example.com/group/project/-/commit/0123456789abcdef0123456789abcdef01234567"
+	require.NoError(t, db.Create(&models.JiraIssueCommit{
+		ConnectionId: incConnectionId, IssueId: issueUntouched,
+		CommitSha: "0123456789abcdef0123456789abcdef01234567", CommitUrl: commitUrl,
+	}).Error)
+
+	repoUrl := func() string {
+		var rows []crossdomain.IssueRepoCommit
+		require.NoError(t, db.Find(&rows).Error)
+		require.Len(t, rows, 1)
+		return rows[0].RepoUrl
+	}
+	runSubtaskKeepingState(t, dataflowTester, tasks.ConvertIssueRepoCommitsMeta, taskData)
+	assert.Equal(t, "https://git.example.com/group/project/", repoUrl())
+
+	// nothing changed: an incremental run keeps the row as it is
+	runSubtaskKeepingState(t, dataflowTester, tasks.ConvertIssueRepoCommitsMeta, taskData)
+	assert.Equal(t, "https://git.example.com/group/project/", repoUrl())
+
+	// a new repo pattern applies to every row, so the issue is converted again although it did not change
+	scopeConfig.RemotelinkRepoPattern = []models.CommitUrlPattern{
+		{Regex: `https://git.example.com/(?P<namespace>\S+)/(?P<repo_name>\S+)/-/commit/(?P<commit_sha>\w{40})`},
+	}
+	runSubtaskKeepingState(t, dataflowTester, tasks.ConvertIssueRepoCommitsMeta, taskData)
+	assert.Equal(t, "https://git.example.com/group/project.git", repoUrl())
+}
+
+// runSubtaskKeepingState runs a subtask without the forced full sync of DataFlowTester.Subtask.
+func runSubtaskKeepingState(t *testing.T, dataflowTester *e2ehelper.DataFlowTester, subtaskMeta plugin.SubTaskMeta, taskData interface{}) {
+	t.Helper()
+	subtaskCtx := contextimpl.NewStandaloneSubTaskContext(
+		context.Background(),
+		runner.CreateBasicRes(dataflowTester.Cfg, dataflowTester.Log, dataflowTester.Db),
+		dataflowTester.Name,
+		taskData,
+		subtaskMeta.Name,
+		&coremodels.SyncPolicy{},
+	)
+	require.NoError(t, subtaskMeta.EntryPoint(subtaskCtx))
+}
+
+func addLabels(t *testing.T, dataflowTester *e2ehelper.DataFlowTester, issueId uint64, labels ...string) {
+	t.Helper()
+	for _, label := range labels {
+		require.NoError(t, dataflowTester.Db.Create(&models.JiraIssueLabel{
+			ConnectionId: incConnectionId, IssueId: issueId, LabelName: label,
+		}).Error)
+	}
+}
+
+func addSprintIssues(t *testing.T, dataflowTester *e2ehelper.DataFlowTester, sprintId uint64, issueIds ...uint64) {
+	t.Helper()
+	for _, issueId := range issueIds {
+		require.NoError(t, dataflowTester.Db.Create(&models.JiraSprintIssue{
+			ConnectionId: incConnectionId, SprintId: sprintId, IssueId: issueId,
+		}).Error)
+	}
+}
+
+// domainLabels returns "<jira issue id>:<label>" for every domain label, sorted.
+func domainLabels(t *testing.T, dataflowTester *e2ehelper.DataFlowTester) []string {
+	t.Helper()
+	var rows []ticket.IssueLabel
+	require.NoError(t, dataflowTester.Db.Find(&rows).Error)
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, jiraIssueSuffix(r.IssueId)+":"+r.LabelName)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// domainSprintIssues returns "<jira sprint id>:<jira issue id>" for every domain sprint issue, sorted by issue.
+func domainSprintIssues(t *testing.T, dataflowTester *e2ehelper.DataFlowTester) []string {
+	t.Helper()
+	var rows []ticket.SprintIssue
+	require.NoError(t, dataflowTester.Db.Order("issue_id").Find(&rows).Error)
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, jiraIssueSuffix(r.SprintId)+":"+jiraIssueSuffix(r.IssueId))
+	}
+	return out
+}
+
+// jiraIssueSuffix returns the last segment of a domain id such as "jira:JiraIssue:7:1".
+func jiraIssueSuffix(domainId string) string {
+	for i := len(domainId) - 1; i >= 0; i-- {
+		if domainId[i] == ':' {
+			return domainId[i+1:]
+		}
+	}
+	return domainId
+}
