@@ -52,3 +52,15 @@ go test -count=1 -v -run TestBlueprintPlanFailureDatabase ./server/services
 
 Each database subtest is skipped when its DSN is unset; ordinary unit tests do not
 require database servers.
+
+### Blueprint save database tests
+
+`TestSaveDbBlueprintDatabase` verifies that saving a blueprint reconciles its
+connections and scopes (only changed rows are written), is atomic when a write
+fails, and that concurrent saves neither deadlock nor store a mix of two inputs.
+It uses the same DSN variables as above. The test empties the blueprint, label,
+connection and scope tables, so point it at a disposable database:
+
+```bash
+go test -count=1 -v -run TestSaveDbBlueprintDatabase ./helpers/pluginhelper/services
+```
