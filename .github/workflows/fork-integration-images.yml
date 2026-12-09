@@ -1,0 +1,91 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Fork-only workflow (not meant for upstream): builds the three DevLake images
+# from the `integration` branch and pushes them to this repository's GitHub
+# Container Registry, so no Docker Hub secrets are needed.
+#   ghcr.io/<owner>/devlake, devlake-config-ui, devlake-dashboard
+# Tags: `integration` (moving) and `integration-<short sha>` (fixed).
+name: Fork-Integration-Images
+on:
+  push:
+    branches:
+      - integration
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Target platforms, e.g. linux/amd64 or linux/amd64,linux/arm64"
+        required: false
+        default: "linux/amd64"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: fork-integration-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and push ${{ matrix.build.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - image: devlake
+            context: backend
+          - image: devlake-config-ui
+            context: config-ui
+          - image: devlake-dashboard
+            context: grafana
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+      - uses: actions/checkout@v7
+      - name: Compute names
+        id: names
+        run: |
+          echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "IMAGE=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/${{ matrix.build.image }}" >> "$GITHUB_OUTPUT"
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: ${{ matrix.build.context }}
+          push: true
+          platforms: ${{ inputs.platforms || 'linux/amd64' }}
+          tags: |
+            ${{ steps.names.outputs.IMAGE }}:integration
+            ${{ steps.names.outputs.IMAGE }}:integration-${{ steps.names.outputs.SHORT_SHA }}
+          build-args: |
+            TAG=integration
+            SHA=${{ steps.names.outputs.SHORT_SHA }}
+          cache-from: type=gha,scope=${{ matrix.build.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.build.image }}
