@@ -47,7 +47,7 @@ func TestFillPipelinesProjectName(t *testing.T) {
 		{Model: common.Model{ID: 13}, BlueprintId: 0},  // created via POST /pipelines
 		{Model: common.Model{ID: 14}, BlueprintId: 99}, // blueprint deleted since
 	}
-	assert.Nil(t, fillPipelinesProjectName(testDB, pipelines))
+	assert.Nil(t, fillPipelinesProjectNameWith(testDB, pipelines))
 	assert.Equal(t, "project-a", pipelines[0].ProjectName)
 	assert.Equal(t, "project-b", pipelines[1].ProjectName)
 	assert.Equal(t, "project-a", pipelines[2].ProjectName)
@@ -58,6 +58,6 @@ func TestFillPipelinesProjectName(t *testing.T) {
 func TestFillPipelinesProjectNameWithoutBlueprints(t *testing.T) {
 	testDB := mockdal.NewDal(t) // fails the test if any query is issued
 	pipelines := []*models.Pipeline{{Model: common.Model{ID: 1}}}
-	assert.Nil(t, fillPipelinesProjectName(testDB, pipelines))
-	assert.Nil(t, fillPipelinesProjectName(testDB, nil))
+	assert.Nil(t, fillPipelinesProjectNameWith(testDB, pipelines))
+	assert.Nil(t, fillPipelinesProjectNameWith(testDB, nil))
 }

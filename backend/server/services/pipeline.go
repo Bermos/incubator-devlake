@@ -236,7 +236,7 @@ func GetPipelines(query *PipelineQuery, shouldSanitize bool) ([]*models.Pipeline
 	if err := g.Wait(); err != nil {
 		return nil, 0, errors.Convert(err)
 	}
-	if err := fillPipelinesProjectName(db, pipelines); err != nil {
+	if err := fillPipelinesProjectNameWith(db, pipelines); err != nil {
 		return nil, 0, err
 	}
 	return pipelines, i, nil

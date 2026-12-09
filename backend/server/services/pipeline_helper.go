@@ -244,16 +244,16 @@ func fillPipelineDetail(pipeline *models.Pipeline) errors.Error {
 	return nil
 }
 
-// FillPipelinesProjectName sets ProjectName on the given pipelines, see fillPipelinesProjectName.
+// FillPipelinesProjectName sets ProjectName on the given pipelines, see fillPipelinesProjectNameWith.
 func FillPipelinesProjectName(pipelines ...*models.Pipeline) errors.Error {
-	return fillPipelinesProjectName(db, pipelines)
+	return fillPipelinesProjectNameWith(db, pipelines)
 }
 
-// fillPipelinesProjectName sets ProjectName on each pipeline from its blueprint.
+// fillPipelinesProjectNameWith sets ProjectName on each pipeline from its blueprint.
 // It loads all referenced blueprints with a single query so that listing a page of
 // pipelines does not issue one query per row. Pipelines without a blueprint
 // (e.g. created directly through POST /pipelines) are left untouched.
-func fillPipelinesProjectName(tx dal.Dal, pipelines []*models.Pipeline) errors.Error {
+func fillPipelinesProjectNameWith(tx dal.Dal, pipelines []*models.Pipeline) errors.Error {
 	blueprintIds := make([]uint64, 0, len(pipelines))
 	seen := make(map[uint64]bool, len(pipelines))
 	for _, p := range pipelines {
