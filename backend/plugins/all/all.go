@@ -67,6 +67,7 @@ import (
 	pagerduty "github.com/apache/devlake/plugins/pagerduty/impl"
 	refdiff "github.com/apache/devlake/plugins/refdiff/impl"
 	rootly "github.com/apache/devlake/plugins/rootly/impl"
+	servicenow "github.com/apache/devlake/plugins/servicenow/impl"
 	slack "github.com/apache/devlake/plugins/slack/impl"
 	sonarqube "github.com/apache/devlake/plugins/sonarqube/impl"
 	starrocks "github.com/apache/devlake/plugins/starrocks/impl"
@@ -118,6 +119,7 @@ func init() {
 	plugin.MustRegister(&pagerduty.PagerDuty{})
 	plugin.MustRegister(&refdiff.RefDiff{})
 	plugin.MustRegister(&rootly.Rootly{})
+	plugin.MustRegister(&servicenow.ServiceNow{})
 	plugin.MustRegister(&slack.Slack{})
 	plugin.MustRegister(&sonarqube.Sonarqube{})
 	plugin.MustRegister(&starrocks.StarRocks{})

@@ -81,6 +81,7 @@ import (
 	pagerduty "github.com/apache/devlake/plugins/pagerduty/impl"
 	refdiff "github.com/apache/devlake/plugins/refdiff/impl"
 	rootly "github.com/apache/devlake/plugins/rootly/impl"
+	servicenow "github.com/apache/devlake/plugins/servicenow/impl"
 	slack "github.com/apache/devlake/plugins/slack/impl"
 	sonarqube "github.com/apache/devlake/plugins/sonarqube/impl"
 	starrocks "github.com/apache/devlake/plugins/starrocks/impl"
@@ -136,6 +137,7 @@ func allGoPlugins() []plugin.PluginMeta {
 		pagerduty.PagerDuty{},
 		refdiff.RefDiff{},
 		rootly.Rootly{},
+		servicenow.ServiceNow{},
 		slack.Slack{},
 		sonarqube.Sonarqube{},
 		starrocks.StarRocks{},

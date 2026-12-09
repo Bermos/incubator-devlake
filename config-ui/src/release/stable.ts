@@ -115,6 +115,12 @@ const URLS = {
       BASIS: 'https://devlake.apache.org/docs/Configuration/Rootly',
       RATE_LIMIT: 'https://devlake.apache.org/docs/Configuration/Rootly#fixed-rate-limit-optional',
     },
+    SERVICENOW: {
+      BASIS: 'https://devlake.apache.org/docs/Configuration/ServiceNow',
+      RATE_LIMIT: 'https://devlake.apache.org/docs/Configuration/ServiceNow#fixed-rate-limit-optional',
+      TRANSFORMATION:
+        'https://devlake.apache.org/docs/Configuration/ServiceNow#step-13---adding-a-scope-config-optional',
+    },
     SLACK: {
       BASIS: 'https://devlake.apache.org/docs/Configuration/Slack',
       RATE_LIMIT: 'https://devlake.apache.org/docs/Configuration/Slack#custom-rate-limit-optional',
