@@ -221,6 +221,7 @@ baseline rootly/convertIncidents
 baseline rootly/convertServices
 baseline rootly/extractIncidents
 baseline rootly/extractServices
+small    servicenow/convertServices  # the one business service row of the scope
 baseline slack/extractChannel
 baseline slack/extractChannelMessage
 baseline slack/extractThread
