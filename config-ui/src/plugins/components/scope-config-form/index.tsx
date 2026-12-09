@@ -43,6 +43,7 @@ import { RedmineTransformation } from '@/plugins/register/redmine';
 import { ZephyrTransformation } from '@/plugins/register/zephyr';
 import { GlpiTransformation } from '@/plugins/register/glpi';
 import { DatadogTransformation } from '@/plugins/register/datadog';
+import { ServiceNowTransformation } from '@/plugins/register/servicenow';
 import { DOC_URL } from '@/release';
 import { operator } from '@/utils';
 
@@ -368,6 +369,14 @@ export const ScopeConfigForm = ({
 
               {plugin === 'glpi' && (
                 <GlpiTransformation
+                  entities={entities}
+                  transformation={transformation}
+                  setTransformation={setTransformation}
+                />
+              )}
+
+              {plugin === 'servicenow' && (
+                <ServiceNowTransformation
                   entities={entities}
                   transformation={transformation}
                   setTransformation={setTransformation}
