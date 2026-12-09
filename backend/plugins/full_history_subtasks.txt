@@ -167,8 +167,8 @@ baseline incidentio/convertIncidentTypes
 baseline incidentio/convertIncidents
 baseline incidentio/extractIncidentTypes
 baseline incidentio/extractIncidents
-debt     issue_trace/ConvertIssueAssigneeHistory  # all changelogs of the board
-debt     issue_trace/ConvertIssueStatusHistory  # all changelogs of the board
+small    issue_trace/ConvertIssueAssigneeHistory  # built on NewDataConverter, but each run only selects issues changed since the previous run
+small    issue_trace/ConvertIssueStatusHistory  # built on NewDataConverter, but each run only selects issues changed since the previous run
 baseline jenkins/convertBuildRepos
 baseline jenkins/convertBuildsToCICD
 baseline jenkins/convertJobs
@@ -176,27 +176,18 @@ baseline jenkins/convertStages
 baseline jenkins/extractApiBuilds
 baseline jenkins/extractApiJobs
 baseline jenkins/extractApiStages
-debt     jira/ConvertIssueComments  # all comments of the board
 debt     jira/ExtractDevelopmentPanel  # one raw row per issue
 small    jira/convertAccounts  # accounts of the connection
 small    jira/convertBoard  # one row per board
-debt     jira/convertIssueCommits  # all issue commits of the board
-debt     jira/convertIssueLabels  # all labels of all issues
-debt     jira/convertIssueRelationships  # all issue links of the board
-debt     jira/convertIssueRepoCommits  # all issue commits of the board
-debt     jira/convertSprintIssues  # all sprint/issue pairs of the board
 small    jira/convertSprints  # a few dozen sprints per board and year
-debt     jira/convertWorklogs  # all worklogs of the board
 small    jira/extractAccounts  # accounts of the connection
 debt     jira/extractIssueComments  # all comments of the board
 small    jira/extractIssueFields  # field definitions
 small    jira/extractIssueType  # issue type definitions
 small    jira/extractProjects  # project definitions
-debt     jira/extractRemotelinks  # one raw row per remote link
 small    jira/extractSprintReport  # one report per sprint
 small    jira/extractSprints  # a few dozen sprints per board and year
 small    jira/extractStatus  # status definitions
-debt     jira/extractWorklogs  # all worklogs of the board
 baseline linear/Convert Comments
 baseline linear/Convert Cycles
 baseline linear/Convert Issue History

@@ -135,13 +135,7 @@ func TestJiraIncrementalPipeline(t *testing.T) {
 
 // knownFullHistory lists the jira subtasks that are known to process all records of the board on every run (see
 // plugins/full_history_subtasks.txt). They are reported but do not fail the benchmark, until they are made incremental.
-var knownFullHistory = map[string]bool{
-	"jira/convertIssueLabels":        true,
-	"jira/convertWorklogs":           true,
-	"jira/convertSprintIssues":       true,
-	"jira/convertIssueRelationships": true,
-	"jira/extractRemotelinks":        true,
-}
+var knownFullHistory = map[string]bool{}
 
 // minRecords is the number of records below which a subtask is not checked for re-processing: small inputs such as
 // statuses, sprints or users are cheap to re-process and often must be, because their source has no change date.
