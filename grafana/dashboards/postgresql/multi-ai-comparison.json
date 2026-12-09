@@ -26,7 +26,7 @@
       "targetBlank": true,
       "title": "Kiro Usage",
       "type": "link",
-      "url": "/d/kiro_user_report"
+      "url": "/d/kiro_user_report-pg"
     },
     {
       "asDropdown": false,
@@ -37,7 +37,7 @@
       "targetBlank": true,
       "title": "Copilot Adoption",
       "type": "link",
-      "url": "/d/copilot_adoption"
+      "url": "/d/copilot_adoption-pg"
     },
     {
       "asDropdown": false,
@@ -48,7 +48,7 @@
       "targetBlank": true,
       "title": "Cursor Usage",
       "type": "link",
-      "url": "/d/cursor_usage"
+      "url": "/d/cursor_usage-pg"
     },
     {
       "asDropdown": false,

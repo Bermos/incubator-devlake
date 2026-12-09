@@ -15,7 +15,7 @@
   "editable": true,
   "gnetId": null,
   "graphTooltip": 0,
-  "id": 12,
+  "id": null,
   "links": [
     {
       "asDropdown": false,
@@ -27,7 +27,7 @@
       "title": "Homepage",
       "tooltip": "",
       "type": "link",
-      "url": "/grafana/d/0Rjxknc7z/demo-homepage?orgId=1"
+      "url": "/d/0Rjxknc7z-pg/demo-homepage?orgId=1"
     }
   ],
   "panels": [
@@ -52,13 +52,7 @@
             },
             "lineWidth": 1
           },
-          "links": [
-            {
-              "targetBlank": true,
-              "title": "Break down by user1",
-              "url": "/grafana/d/cHnTA7K7z/is-this-month-more-productive-than-last-by-users?orgId=1"
-            }
-          ],
+          "links": [],
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
@@ -113,7 +107,7 @@
         {
           "targetBlank": false,
           "title": "Drill down by Commit Author",
-          "url": "/d/F0iYknc7z/demo-commit-count-by-author?orgId=1"
+          "url": "/d/F0iYknc7z-pg/demo-commit-count-by-author?orgId=1"
         }
       ],
       "options": {
@@ -177,7 +171,7 @@
       },
       "id": 40,
       "options": {
-        "content": "<br>\n\n[Drill down by commit author](/d/F0iYknc7z/demo-commit-count-by-author?orgId=1)\n           ",
+        "content": "<br>\n\n[Drill down by commit author](/d/F0iYknc7z-pg/demo-commit-count-by-author?orgId=1)\n           ",
         "mode": "markdown"
       },
       "pluginVersion": "13.0.2",
