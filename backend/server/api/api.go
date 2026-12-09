@@ -18,12 +18,14 @@ limitations under the License.
 package api
 
 import (
+	gocontext "context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	// "github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -31,10 +33,12 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 	"github.com/swaggo/swag"
 
+	"github.com/apache/devlake/core/config"
 	"github.com/apache/devlake/core/context"
 	"github.com/apache/devlake/core/errors"
 	"github.com/apache/devlake/core/plugin"
 	"github.com/apache/devlake/impls/logruslog"
+	telemetryimpl "github.com/apache/devlake/impls/telemetry"
 	"github.com/apache/devlake/server/api/auth"
 	_ "github.com/apache/devlake/server/api/docs"
 	"github.com/apache/devlake/server/api/ping"
@@ -70,6 +74,16 @@ func InjectCustomService(pipelineNotifier services.PipelineNotificationService, 
 // @host localhost:8080
 // @BasePath /
 func CreateAndRunApiServer() {
+	// Telemetry first, so that everything after it is instrumented
+	shutdownTelemetry, err := telemetryimpl.Setup(gocontext.Background(), config.GetConfig(), logruslog.Global)
+	if err != nil {
+		panic(err)
+	}
+	defer func() {
+		ctx, cancel := gocontext.WithTimeout(gocontext.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTelemetry(ctx)
+	}()
 	// Setup and run the server
 	Init()
 	services.InitExecuteMigration()
@@ -81,6 +95,7 @@ func CreateAndRunApiServer() {
 func CreateApiServer() *gin.Engine {
 	// Create router
 	router := gin.Default()
+	router.Use(TelemetryMiddleware())
 
 	// Enable CORS
 	// cfg := basicRes.GetConfigReader()
