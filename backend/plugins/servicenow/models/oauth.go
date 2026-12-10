@@ -19,6 +19,7 @@ package models
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/apache/devlake/core/config"
 	"github.com/apache/devlake/core/errors"
 )
 
@@ -59,7 +61,18 @@ type oauthTokenSource struct {
 }
 
 func newOAuthTokenSource(conn *ServiceNowConn) *oauthTokenSource {
+	return newOAuthTokenSourceWithTLS(conn, config.GetConfig().GetBool("IN_SECURE_SKIP_VERIFY"))
+}
+
+// newOAuthTokenSourceWithTLS builds the token client with the same proxy and TLS
+// settings as DevLake's api client (helpers/pluginhelper/api.NewApiClient), so that
+// the token request works wherever the Table API requests do, e.g. behind a
+// TLS-intercepting proxy with IN_SECURE_SKIP_VERIFY=true.
+func newOAuthTokenSourceWithTLS(conn *ServiceNowConn, insecureSkipVerify bool) *oauthTokenSource {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if insecureSkipVerify {
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // #nosec G402 -- opt-in via IN_SECURE_SKIP_VERIFY, same as the api client
+	}
 	if conn.Proxy != "" {
 		if proxyUrl, err := url.Parse(conn.Proxy); err == nil {
 			transport.Proxy = http.ProxyURL(proxyUrl)
