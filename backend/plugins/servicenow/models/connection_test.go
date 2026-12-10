@@ -129,6 +129,22 @@ func TestOAuthTokenSource_ReportsTokenEndpointError(t *testing.T) {
 	assert.Contains(t, err.Error(), "server_error access_denied")
 }
 
+func TestOAuthTokenSource_HonorsInsecureSkipVerify(t *testing.T) {
+	// a TLS server with a self-signed certificate stands in for a TLS-intercepting proxy
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"access_token":"tls-token","expires_in":1799}`))
+	}))
+	defer server.Close()
+
+	_, err := newOAuthTokenSourceWithTLS(newOAuthConn(server.URL), false).Token()
+	require.NotNil(t, err)
+	assert.Contains(t, err.Error(), "certificate")
+
+	token, err := newOAuthTokenSourceWithTLS(newOAuthConn(server.URL), true).Token()
+	require.Nil(t, err)
+	assert.Equal(t, "tls-token", token)
+}
+
 func TestValidateConnection(t *testing.T) {
 	v := validator.New()
 	basic := ServiceNowConn{
