@@ -1,0 +1,64 @@
+{
+  "issue_repo": "Bermos/incubator-devlake",
+  "issue_title": "Fork change tracker: fork PRs, integration and upstream status",
+  "repos": [
+    {"fork": "Bermos/incubator-devlake", "upstream": "apache/devlake", "integration": "integration", "short": "devlake"},
+    {"fork": "Bermos/incubator-devlake-website", "upstream": "apache/devlake-website", "integration": "integration", "short": "website", "default_category": "Docs"},
+    {"fork": "Bermos/incubator-devlake-helm-chart", "upstream": "apache/devlake-helm-chart", "integration": "integration", "short": "helm-chart", "default_category": "Helm chart"}
+  ],
+  "categories": [
+    "Scalability and pipeline runner",
+    "Performance and data volume",
+    "Jira",
+    "GitLab",
+    "ServiceNow",
+    "Observability",
+    "Grafana dashboards",
+    "Config UI and API",
+    "Tests and guardrails",
+    "Helm chart",
+    "Docs",
+    "Other"
+  ],
+  "scope_categories": {
+    "jira": "Jira",
+    "gitlab": "GitLab",
+    "servicenow": "ServiceNow",
+    "grafana": "Grafana dashboards",
+    "dashboard": "Grafana dashboards",
+    "observability": "Observability",
+    "otel": "Observability",
+    "metrics": "Observability",
+    "config-ui": "Config UI and API",
+    "blueprint": "Config UI and API",
+    "pipelines": "Config UI and API",
+    "pipeline": "Scalability and pipeline runner",
+    "runner": "Scalability and pipeline runner",
+    "api-client": "Scalability and pipeline runner",
+    "helpers": "Performance and data volume",
+    "helm": "Helm chart",
+    "docs": "Docs",
+    "test": "Tests and guardrails",
+    "e2e": "Tests and guardrails",
+    "perf": "Performance and data volume"
+  },
+  "overrides": [
+    {"repo": "Bermos/incubator-devlake", "pr": 2, "category": "Performance and data volume", "note": "Raw-layer bloat fix (Jira refetch)."},
+    {"repo": "Bermos/incubator-devlake", "pr": 4, "category": "Observability"},
+    {"repo": "Bermos/incubator-devlake", "pr": 5, "category": "Performance and data volume", "note": "Also fixes slow Grafana panels."},
+    {"repo": "Bermos/incubator-devlake", "pr": 10, "category": "Scalability and pipeline runner"},
+    {"repo": "Bermos/incubator-devlake", "pr": 13, "category": "Config UI and API"},
+    {"repo": "Bermos/incubator-devlake", "pr": 15, "category": "Performance and data volume"},
+    {"repo": "Bermos/incubator-devlake", "pr": 17, "category": "Tests and guardrails"},
+    {"repo": "Bermos/incubator-devlake", "pr": 18, "category": "Observability", "note": "Stacked on fork PR #4 (base claude/project-thread-1ceoxz)."},
+    {"repo": "Bermos/incubator-devlake-website", "pr": 9, "category": "ServiceNow"},
+    {"repo": "Bermos/incubator-devlake-website", "pr": 2, "branch": "docs/plugin-api-samples", "upstream_pr": 845, "note": "Shipped together with website PR #7 as branch docs/plugin-api-samples."},
+    {"repo": "Bermos/incubator-devlake-website", "pr": 7, "branch": "docs/plugin-api-samples", "upstream_pr": 845, "note": "Shipped together with website PR #2 as branch docs/plugin-api-samples."}
+  ],
+  "ignore_branches": ["claude/project-thread-o6vf2c"],
+  "fork_only": [
+    "devlake `integration`: `.github/workflows/fork-integration-images.yml` builds the images to ghcr.io/bermos (not for upstream).",
+    "devlake `integration`: `.github/fork-tracker` and `.github/workflows/fork-tracker.yml` keep this issue current (not for upstream).",
+    "devlake `integration`: 6be04a6 allow-lists `servicenow/convertServices` in `backend/plugins/full_history_subtasks.txt` (that file comes from fork PR #16, which is not upstream yet)."
+  ]
+}
