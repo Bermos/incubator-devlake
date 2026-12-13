@@ -1,0 +1,89 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+
+# Fork-only workflow (not meant for upstream). Runs the upstream PR flow from
+# the fork so nothing has to be relayed by hand:
+#   open     opens the apache PR from a fork branch
+#   comment  posts a comment on an apache PR
+#   mirror   copies new apache comments, reviews, inline comments, failed
+#            checks and the merged/closed state into the matching fork PR
+# Needs the secret UPSTREAM_TOKEN: a classic token of the fork owner with the
+# public_repo scope. Only the fork owner (or a session they approve) runs it.
+name: Upstream-Bridge
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: open, comment or mirror
+        required: true
+        default: mirror
+        type: choice
+        options: [mirror, open, comment]
+      repo:
+        description: devlake, website or helm-chart
+        required: false
+        default: devlake
+      branch:
+        description: "open: fork branch"
+        required: false
+      title:
+        description: "open: upstream PR title"
+        required: false
+      body:
+        description: "open/comment: Markdown body"
+        required: false
+      pr:
+        description: "comment: upstream PR number"
+        required: false
+        default: '0'
+      dry_run:
+        description: print instead of posting
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-bridge-${{ inputs.mode || 'mirror' }}
+  cancel-in-progress: false
+
+jobs:
+  bridge:
+    if: github.repository == 'Bermos/incubator-devlake'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the bridge
+        working-directory: .github/fork-tracker
+        env:
+          UPSTREAM_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
+          # Inputs go through env, never inline into the script.
+          MODE: ${{ inputs.mode || 'mirror' }}
+          REPO: ${{ inputs.repo }}
+          BRANCH: ${{ inputs.branch }}
+          TITLE: ${{ inputs.title }}
+          BODY: ${{ inputs.body }}
+          PR: ${{ inputs.pr || '0' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          go run . -config config.json -mode "$MODE" -repo "$REPO" -branch "$BRANCH" \
+            -title "$TITLE" -body-file "$RUNNER_TEMP/body.md" -pr "$PR" -dry-run="$DRY_RUN"
