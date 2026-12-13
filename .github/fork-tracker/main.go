@@ -210,6 +210,9 @@ func (g *gh) upstreamPRs(upstream, owner, fork string) ([]*upstreamPR, error) {
 			return nil, err
 		}
 		for _, it := range s.Items {
+			if !strings.Contains(it.HTMLURL, "/pull/") {
+				continue // the search can return issues too
+			}
 			u := &upstreamPR{Number: it.Number, Title: it.Title, URL: it.HTMLURL, State: it.State}
 			if it.PullRequest.MergedAt != nil {
 				u.State = "merged"
@@ -273,6 +276,32 @@ func categorize(cfg *config, rc repoCfg, title string) string {
 func normTitle(s string) string {
 	s = strings.TrimSuffix(strings.TrimSpace(s), "…")
 	return strings.ToLower(strings.TrimSpace(s))
+}
+
+// upstreamByHead finds the upstream PR opened from fork:branch with the pulls
+// API. ok is false when the API cannot be used (then fall back to the search).
+func (g *gh) upstreamByHead(upstream, fork, branch string) (u *upstreamPR, ok bool) {
+	var ps []pull
+	owner := strings.Split(fork, "/")[0]
+	q := url.QueryEscape(owner + ":" + branch)
+	if err := g.do("GET", fmt.Sprintf("repos/%s/pulls?state=all&per_page=10&head=%s", upstream, q), nil, &ps); err != nil {
+		return nil, false
+	}
+	for _, p := range ps { // newest first; prefer an open one
+		if p.Head.Repo == nil || !strings.EqualFold(p.Head.Repo.FullName, fork) {
+			continue
+		}
+		c := &upstreamPR{Number: p.Number, Title: p.Title, URL: p.HTMLURL, State: p.State, HeadRef: p.Head.Ref}
+		if p.MergedAt != nil {
+			c.State = "merged"
+		} else if p.State == "open" && p.Draft {
+			c.State = "draft"
+		}
+		if u == nil || c.State == "open" || c.State == "draft" || (c.State == "merged" && u.State == "closed") {
+			u = c
+		}
+	}
+	return u, true
 }
 
 func matchUpstream(ups []*upstreamPR, branch, title string) *upstreamPR {
@@ -415,7 +444,16 @@ func main() {
 				sha = ""
 			}
 			c.Integration = integrationStatus(g, rc, hasIntegration, p.Base.Ref, c.Branch, sha)
-			c.Upstream = matchUpstream(ups, c.Branch, p.Title)
+			if u, ok := g.upstreamByHead(rc.Upstream, rc.Fork, c.Branch); ok {
+				c.Upstream = u
+				for _, x := range ups { // keep it out of the "no fork PR" rows
+					if u != nil && x.Number == u.Number {
+						x.used = true
+					}
+				}
+			} else {
+				c.Upstream = matchUpstream(ups, c.Branch, p.Title)
+			}
 			if o, ok := ovr[fmt.Sprintf("%s#%d", rc.Fork, p.Number)]; ok && o.UpstreamPR != 0 {
 				for _, u := range ups {
 					if u.Number == o.UpstreamPR {
