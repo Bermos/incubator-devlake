@@ -58,7 +58,7 @@
   "ignore_branches": ["claude/project-thread-o6vf2c"],
   "fork_only": [
     "devlake `integration`: `.github/workflows/fork-integration-images.yml` builds the images to ghcr.io/bermos (not for upstream).",
-    "devlake `integration`: `.github/fork-tracker` and `.github/workflows/fork-tracker.yml` keep this issue current (not for upstream).",
+    "devlake `integration`: `.github/fork-tracker` and `.github/workflows/fork-tracker.yml` keep this issue current; `.github/workflows/upstream-bridge.yml` opens apache PRs and mirrors their reviews into the fork PRs (not for upstream).",
     "devlake `integration`: 6be04a6 allow-lists `servicenow/convertServices` in `backend/plugins/full_history_subtasks.txt` (that file comes from fork PR #16, which is not upstream yet)."
   ]
 }
