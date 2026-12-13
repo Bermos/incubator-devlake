@@ -71,8 +71,12 @@ func TestPatchBlueprintKeepsTheScheduledPlanUnsanitized(t *testing.T) {
 	}).Return(nil).Once()
 	testDB.On("Pluck", "name", mock.Anything, mock.Anything).Return(nil).Once()
 	testDB.On("All", mock.Anything, mock.Anything).Return(nil).Once()
-	testDB.On("Update", mock.Anything).Return(nil).Once()
-	testDB.On("Delete", mock.Anything, mock.Anything).Return(nil).Times(3)
+	// the blueprint, its labels, connections and scopes are saved in one transaction
+	tx := mockdal.NewTransaction(t)
+	testDB.On("Begin").Return(tx).Once()
+	tx.On("Update", mock.Anything).Return(nil).Once()
+	tx.On("All", mock.Anything, mock.Anything).Return(nil).Times(3)
+	tx.On("Commit").Return(nil).Once()
 
 	patched, err := PatchBlueprint(9, map[string]interface{}{"cronConfig": "*/5 * * * *"})
 	require.NoError(t, err)

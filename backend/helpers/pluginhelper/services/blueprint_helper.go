@@ -61,46 +61,227 @@ func NewBlueprintProjectPairs(bps []*models.Blueprint) *BlueprintProjectPairs {
 	return pairs
 }
 
-// SaveDbBlueprint accepts a Blueprint instance and upsert it to database
-func (b *BlueprintManager) SaveDbBlueprint(blueprint *models.Blueprint) errors.Error {
-	var err error
+// SaveDbBlueprint accepts a Blueprint instance and upserts it to the database.
+// The blueprint row, its labels, connections and scopes are written in a single
+// transaction, so a failure leaves the previously stored blueprint untouched.
+func (b *BlueprintManager) SaveDbBlueprint(blueprint *models.Blueprint) (err errors.Error) {
+	tx := b.db.Begin()
+	defer func() {
+		r := recover()
+		if r != nil || err != nil {
+			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+				logruslog.Global.Error(rollbackErr, "SaveDbBlueprint: failed to rollback")
+			}
+		}
+		if r != nil {
+			panic(r)
+		}
+	}()
+	err = b.SaveDbBlueprintInTransaction(tx, blueprint)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SaveDbBlueprintInTransaction upserts a blueprint using the caller's
+// transaction. The caller owns commit and rollback.
+//
+// Connections and scopes are reconciled against what is stored: only rows that
+// were added are inserted and only rows that were removed are deleted. Saving a
+// blueprint with thousands of scopes after adding one therefore writes one row
+// instead of deleting and re-inserting all of them.
+func (b *BlueprintManager) SaveDbBlueprintInTransaction(tx dal.Transaction, blueprint *models.Blueprint) errors.Error {
+	var err errors.Error
 	if blueprint.ID != 0 {
-		err = b.db.Update(&blueprint)
+		err = tx.Update(blueprint)
 	} else {
-		err = b.db.Create(&blueprint)
+		err = tx.Create(blueprint)
 	}
 	if err != nil {
-		return errors.Default.Wrap(err, "error creating DB blueprint")
+		return errors.Default.Wrap(err, "error saving DB blueprint")
 	}
-	err = b.db.Delete(&models.BlueprintLabel{}, dal.Where(`blueprint_id = ?`, blueprint.ID))
+	err = b.syncBlueprintLabels(tx, blueprint)
 	if err != nil {
-		return errors.Default.Wrap(err, "error delete DB blueprint's old labelModels")
+		return err
 	}
-	if len(blueprint.Labels) > 0 {
-		blueprintLabels := make([]*models.BlueprintLabel, 0)
-		for i := range blueprint.Labels {
-			blueprintLabels = append(blueprintLabels, &models.BlueprintLabel{
-				BlueprintId: blueprint.ID,
-				Name:        blueprint.Labels[i],
-			})
+	return b.syncBlueprintConnections(tx, blueprint)
+}
+
+// syncBlueprintLabels makes the stored labels of the blueprint equal to
+// blueprint.Labels. Only labels that changed are written: deleting by exact key
+// instead of by blueprint_id avoids MySQL gap locks, which made concurrent
+// saves of different blueprints deadlock once the writes share a transaction.
+func (b *BlueprintManager) syncBlueprintLabels(tx dal.Transaction, blueprint *models.Blueprint) errors.Error {
+	var stored []*models.BlueprintLabel
+	err := tx.All(&stored, dal.Where("blueprint_id = ?", blueprint.ID))
+	if err != nil {
+		return errors.Default.Wrap(err, "error loading DB blueprint's labels")
+	}
+	have := make(map[string]bool, len(stored))
+	for _, l := range stored {
+		have[l.Name] = true
+	}
+	want := make(map[string]bool, len(blueprint.Labels))
+	added := make([]*models.BlueprintLabel, 0)
+	for _, name := range blueprint.Labels {
+		if want[name] {
+			continue
 		}
-		err = b.db.Create(&blueprintLabels)
+		want[name] = true
+		if !have[name] {
+			added = append(added, &models.BlueprintLabel{BlueprintId: blueprint.ID, Name: name})
+		}
+	}
+	removed := make([]string, 0)
+	for _, l := range stored {
+		if !want[l.Name] {
+			removed = append(removed, l.Name)
+		}
+	}
+	if len(removed) > 0 {
+		err = tx.Delete(&models.BlueprintLabel{}, dal.Where("blueprint_id = ? AND name IN ?", blueprint.ID, removed))
 		if err != nil {
-			return errors.Default.Wrap(err, "error creating DB blueprint's labelModels")
+			return errors.Default.Wrap(err, "error deleting DB blueprint's removed labels")
 		}
 	}
-	errors.Must(b.db.Delete(&models.BlueprintConnection{}, dal.Where("blueprint_id = ?", blueprint.ID)))
-	errors.Must(b.db.Delete(&models.BlueprintScope{}, dal.Where("blueprint_id = ?", blueprint.ID)))
+	if len(added) > 0 {
+		err = tx.Create(&added)
+		if err != nil {
+			return errors.Default.Wrap(err, "error creating DB blueprint's labels")
+		}
+	}
+	return nil
+}
+
+type blueprintConnectionKey struct {
+	pluginName   string
+	connectionId uint64
+}
+
+type blueprintScopeKey struct {
+	blueprintConnectionKey
+	scopeId string
+}
+
+// blueprintWriteBatchSize bounds the number of rows per INSERT/DELETE statement,
+// keeping well below the bind parameter limits of MySQL and PostgreSQL (65535).
+const blueprintWriteBatchSize = 1000
+
+// syncBlueprintConnections makes the stored connections and scopes of the
+// blueprint equal to blueprint.Connections, writing only the difference.
+func (b *BlueprintManager) syncBlueprintConnections(tx dal.Transaction, blueprint *models.Blueprint) errors.Error {
+	// desired state, deduplicated
+	wantConns := make(map[blueprintConnectionKey]bool)
+	wantScopes := make(map[blueprintScopeKey]bool)
+	newConns := make([]*models.BlueprintConnection, 0)
+	newScopes := make([]*models.BlueprintScope, 0)
+
+	// stored state
+	var storedConns []*models.BlueprintConnection
+	err := tx.All(&storedConns, dal.Where("blueprint_id = ?", blueprint.ID))
+	if err != nil {
+		return errors.Default.Wrap(err, "error loading DB blueprint's connections")
+	}
+	var storedScopes []*models.BlueprintScope
+	err = tx.All(&storedScopes, dal.Where("blueprint_id = ?", blueprint.ID))
+	if err != nil {
+		return errors.Default.Wrap(err, "error loading DB blueprint's scopes")
+	}
+	haveConns := make(map[blueprintConnectionKey]bool, len(storedConns))
+	for _, c := range storedConns {
+		haveConns[blueprintConnectionKey{c.PluginName, c.ConnectionId}] = true
+	}
+	haveScopes := make(map[blueprintScopeKey]bool, len(storedScopes))
+	for _, s := range storedScopes {
+		haveScopes[blueprintScopeKey{blueprintConnectionKey{s.PluginName, s.ConnectionId}, s.ScopeId}] = true
+	}
+
 	for _, conn := range blueprint.Connections {
+		if conn == nil {
+			continue
+		}
 		conn.BlueprintId = blueprint.ID
-		// validate
-		errors.Must(b.db.Create(conn))
+		connKey := blueprintConnectionKey{conn.PluginName, conn.ConnectionId}
+		if !wantConns[connKey] {
+			wantConns[connKey] = true
+			if !haveConns[connKey] {
+				newConns = append(newConns, &models.BlueprintConnection{
+					BlueprintId:  blueprint.ID,
+					PluginName:   conn.PluginName,
+					ConnectionId: conn.ConnectionId,
+				})
+			}
+		}
 		for _, scope := range conn.Scopes {
+			if scope == nil {
+				continue
+			}
 			scope.BlueprintId = blueprint.ID
 			scope.PluginName = conn.PluginName
 			scope.ConnectionId = conn.ConnectionId
-			// validate
-			errors.Must(b.db.Create(scope))
+			scopeKey := blueprintScopeKey{connKey, scope.ScopeId}
+			if wantScopes[scopeKey] {
+				continue
+			}
+			wantScopes[scopeKey] = true
+			if !haveScopes[scopeKey] {
+				newScopes = append(newScopes, &models.BlueprintScope{
+					BlueprintId:  blueprint.ID,
+					PluginName:   conn.PluginName,
+					ConnectionId: conn.ConnectionId,
+					ScopeId:      scope.ScopeId,
+				})
+			}
+		}
+	}
+
+	// delete scopes that are no longer wanted, grouped per connection
+	staleScopes := make(map[blueprintConnectionKey][]string)
+	for key := range haveScopes {
+		if !wantScopes[key] {
+			staleScopes[key.blueprintConnectionKey] = append(staleScopes[key.blueprintConnectionKey], key.scopeId)
+		}
+	}
+	for connKey, scopeIds := range staleScopes {
+		for start := 0; start < len(scopeIds); start += blueprintWriteBatchSize {
+			end := min(start+blueprintWriteBatchSize, len(scopeIds))
+			err = tx.Delete(&models.BlueprintScope{}, dal.Where(
+				"blueprint_id = ? AND plugin_name = ? AND connection_id = ? AND scope_id IN ?",
+				blueprint.ID, connKey.pluginName, connKey.connectionId, scopeIds[start:end],
+			))
+			if err != nil {
+				return errors.Default.Wrap(err, "error deleting DB blueprint's removed scopes")
+			}
+		}
+	}
+	// delete connections that are no longer wanted
+	for key := range haveConns {
+		if wantConns[key] {
+			continue
+		}
+		err = tx.Delete(&models.BlueprintConnection{}, dal.Where(
+			"blueprint_id = ? AND plugin_name = ? AND connection_id = ?",
+			blueprint.ID, key.pluginName, key.connectionId,
+		))
+		if err != nil {
+			return errors.Default.Wrap(err, "error deleting DB blueprint's removed connections")
+		}
+	}
+
+	// insert what is new
+	if len(newConns) > 0 {
+		err = tx.Create(&newConns)
+		if err != nil {
+			return errors.Default.Wrap(err, "error creating DB blueprint's connections")
+		}
+	}
+	for start := 0; start < len(newScopes); start += blueprintWriteBatchSize {
+		end := min(start+blueprintWriteBatchSize, len(newScopes))
+		batch := newScopes[start:end]
+		err = tx.Create(&batch)
+		if err != nil {
+			return errors.Default.Wrap(err, "error creating DB blueprint's scopes")
 		}
 	}
 	return nil
