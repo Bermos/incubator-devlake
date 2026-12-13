@@ -55,6 +55,10 @@ type override struct {
 	Note     string `json:"note"`
 	// UpstreamPR pins the upstream PR number when branch matching is not possible.
 	UpstreamPR int `json:"upstream_pr"`
+	// IntegrationRef is checked against integration instead of the PR branch,
+	// for PRs whose branch was rebuilt for upstream (cherry-picks, merges of
+	// upstream main) while integration holds the original commits.
+	IntegrationRef string `json:"integration_ref"`
 }
 
 type config struct {
@@ -441,9 +445,15 @@ func main() {
 			warnings = append(warnings, fmt.Sprintf("%s PRs: %v", rc.Fork, err))
 		}
 		sort.Slice(prs, func(i, j int) bool { return prs[i].Number < prs[j].Number })
+		// A later fork PR from the same branch supersedes earlier ones
+		// (e.g. a fresh PR opened to track the upstream review).
+		latest := map[string]int{}
+		for _, p := range prs {
+			latest[p.Head.Ref] = p.Number
+		}
 		for i := range prs {
 			p := &prs[i]
-			if ignore[p.Head.Ref] || (p.State == "closed" && p.MergedAt == nil) {
+			if ignore[p.Head.Ref] || latest[p.Head.Ref] != p.Number || (p.State == "closed" && p.MergedAt == nil) {
 				continue // closed without merge: abandoned
 			}
 			c := &change{Repo: rc, Title: p.Title, ForkPR: p, Branch: p.Head.Ref}
@@ -461,7 +471,11 @@ func main() {
 			if c.Branch != p.Head.Ref {
 				sha = ""
 			}
-			c.Integration = integrationStatus(g, rc, hasIntegration, p.Base.Ref, c.Branch, sha)
+			if o, ok := ovr[fmt.Sprintf("%s#%d", rc.Fork, p.Number)]; ok && o.IntegrationRef != "" {
+				c.Integration = integrationStatus(g, rc, hasIntegration, p.Base.Ref, "", o.IntegrationRef)
+			} else {
+				c.Integration = integrationStatus(g, rc, hasIntegration, p.Base.Ref, c.Branch, sha)
+			}
 			if u, ok := g.upstreamByHead(rc.Upstream, rc.Fork, c.Branch); ok {
 				c.Upstream = u
 				for _, x := range ups { // keep it out of the "no fork PR" rows
