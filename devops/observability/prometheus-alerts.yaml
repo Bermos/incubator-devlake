@@ -1,0 +1,68 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Example Prometheus alerting rules for DevLake's OpenTelemetry metrics, see README.md.
+# They compare every subtask's last day with the same day one week earlier. Thresholds are starting points:
+# tune them to how often your pipelines run and how much your data grows.
+groups:
+  - name: devlake-performance
+    rules:
+      # Average seconds per run, last day vs. the day one week earlier
+      - record: devlake:subtask_duration_per_run:1d
+        expr: |
+          sum by (devlake_plugin, devlake_subtask) (increase(devlake_subtask_duration_seconds_sum[1d]))
+            / sum by (devlake_plugin, devlake_subtask) (increase(devlake_subtask_duration_seconds_count[1d]))
+      # Average progress units (rows for extractors and converters) per run, last day
+      - record: devlake:subtask_records_per_run:1d
+        expr: |
+          sum by (devlake_plugin, devlake_subtask) (increase(devlake_subtask_progress_total[1d]))
+            / sum by (devlake_plugin, devlake_subtask) (increase(devlake_subtask_duration_seconds_count[1d]))
+
+      # A run takes much longer than a week ago although it processes about as many records: each record got more
+      # expensive. Typical causes: a missing index on a growing table, database contention, a data source that
+      # got slower, DevLake's own rate limit, or a framework regression such as writing progress synchronously.
+      - alert: DevLakeSubtaskSlowerPerRecord
+        expr: |
+          devlake:subtask_duration_per_run:1d / (devlake:subtask_duration_per_run:1d offset 7d) > 2
+          and devlake:subtask_duration_per_run:1d > 60
+          and devlake:subtask_records_per_run:1d / (devlake:subtask_records_per_run:1d offset 7d) < 1.25
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.devlake_plugin }}/{{ $labels.devlake_subtask }} got slower per record"
+          description: >-
+            Runs of {{ $labels.devlake_plugin }}/{{ $labels.devlake_subtask }} take {{ $value | humanize }}x longer
+            than a week ago while processing about as many records per run.
+
+      # A subtask that is not a collector processes many more records per run than a week ago. When the data
+      # source did not grow that much, the subtask re-processes the whole history of its scope on every run, and
+      # its runtime will keep growing. See backend/plugins/full_history_subtasks.txt.
+      - alert: DevLakeSubtaskWorkPerRunGrowing
+        expr: |
+          devlake:subtask_records_per_run:1d{devlake_subtask!~"(?i)collect.*"}
+            / (devlake:subtask_records_per_run:1d offset 7d) > 1.5
+          and devlake:subtask_duration_per_run:1d > 60
+        for: 2h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.devlake_plugin }}/{{ $labels.devlake_subtask }} processes more records per run every week"
+          description: >-
+            {{ $labels.devlake_plugin }}/{{ $labels.devlake_subtask }} processes {{ $value | humanize }}x as many
+            records per run as a week ago. If its collector did not collect that much more, the subtask re-reads
+            all history of its scope on every run instead of only what changed.
