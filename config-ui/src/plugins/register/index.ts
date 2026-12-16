@@ -42,6 +42,7 @@ import { LinearConfig } from './linear';
 import { PagerDutyConfig } from './pagerduty';
 import { RedmineConfig } from './redmine';
 import { RootlyConfig } from './rootly';
+import { ServiceNowConfig } from './servicenow';
 import { SonarQubeConfig } from './sonarqube';
 import { TAPDConfig } from './tapd';
 import { WebhookConfig } from './webhook';
@@ -80,6 +81,7 @@ export const pluginConfigs: IPluginConfig[] = [
   PagerDutyConfig,
   RedmineConfig,
   RootlyConfig,
+  ServiceNowConfig,
   SlackConfig,
   TempoConfig,
   SonarQubeConfig,

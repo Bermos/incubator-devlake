@@ -1,0 +1,2 @@
+id,name,description,url,created_date,type
+servicenow:Service:1:27d32778c0a8000b00db970eeaa60f16,Webshop [P1],,https://example.service-now.com/cmdb_ci_service_business.do?sys_id=27d32778c0a8000b00db970eeaa60f16,,ServiceNow business service

@@ -57,6 +57,7 @@ import (
 	pagerduty "github.com/apache/devlake/plugins/pagerduty/impl"
 	refdiff "github.com/apache/devlake/plugins/refdiff/impl"
 	rootly "github.com/apache/devlake/plugins/rootly/impl"
+	servicenow "github.com/apache/devlake/plugins/servicenow/impl"
 	slack "github.com/apache/devlake/plugins/slack/impl"
 	sonarqube "github.com/apache/devlake/plugins/sonarqube/impl"
 	starrocks "github.com/apache/devlake/plugins/starrocks/impl"
@@ -102,6 +103,7 @@ func Test_GetPluginTablesInfo(t *testing.T) {
 	checker.FeedIn("pagerduty/models", pagerduty.PagerDuty{}.GetTablesInfo)
 	checker.FeedIn("refdiff/models", refdiff.RefDiff{}.GetTablesInfo)
 	checker.FeedIn("rootly/models", rootly.Rootly{}.GetTablesInfo)
+	checker.FeedIn("servicenow/models", servicenow.ServiceNow{}.GetTablesInfo)
 	checker.FeedIn("slack/models", slack.Slack{}.GetTablesInfo)
 	checker.FeedIn("sonarqube/models", sonarqube.Sonarqube{}.GetTablesInfo)
 	checker.FeedIn("starrocks", starrocks.StarRocks{}.GetTablesInfo)
