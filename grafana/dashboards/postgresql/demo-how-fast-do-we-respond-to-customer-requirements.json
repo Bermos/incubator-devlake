@@ -15,7 +15,7 @@
   "editable": true,
   "gnetId": null,
   "graphTooltip": 0,
-  "id": 11,
+  "id": null,
   "links": [
     {
       "asDropdown": false,
@@ -27,7 +27,7 @@
       "title": "Homepage",
       "tooltip": "",
       "type": "link",
-      "url": "/grafana/d/0Rjxknc7z/demo-homepage?orgId=1"
+      "url": "/d/0Rjxknc7z-pg/demo-homepage?orgId=1"
     }
   ],
   "panels": [
@@ -81,7 +81,7 @@
       "links": [
         {
           "title": "Drill down by Assignee",
-          "url": "/grafana/d/q27fk7cnk/demo-average-requirement-lead-time-by-assignee?orgId=1"
+          "url": "/d/q27fk7cnk-pg/demo-average-requirement-lead-time-by-assignee?orgId=1"
         }
       ],
       "options": {
@@ -147,7 +147,7 @@
       },
       "id": 103,
       "options": {
-        "content": "<br>\n\n[Drill down by assignee](/d/q27fk7cnk/demo-average-requirement-lead-time-by-assignee?orgId=1)\n           ",
+        "content": "<br>\n\n[Drill down by assignee](/d/q27fk7cnk-pg/demo-average-requirement-lead-time-by-assignee?orgId=1)\n           ",
         "mode": "markdown"
       },
       "pluginVersion": "13.0.2",

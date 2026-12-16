@@ -1302,6 +1302,52 @@ def regex_fallback_conversion(sql: str) -> str:
     return sql
 
 
+# Dashboard links look like /d/<uid>/<slug>. Only one of the MySQL and
+# PostgreSQL sets is provisioned, so a converted dashboard must link to the
+# PostgreSQL copy of every dashboard that is converted too. Dashboards outside
+# the converted directory (e.g. the shared ones in grafana/dashboards/) keep
+# their uid. "${__data.fields[...]}" builds the uid from query data at render
+# time; the suffix is appended after the variable.
+DASHBOARD_LINK = re.compile(r'(/d/)([A-Za-z0-9_-]+|\$\{[^}]*\})')
+
+# PostgreSQL dashboards whose uid is not "<mysql uid>-pg". Changing them would
+# break existing bookmarks, so links follow the published uid instead.
+PG_UID_OVERRIDES = {
+    "qNo8_0M4z": "qNo8_0M4z-pgr6",  # DORA
+    "github-copilot-adoption-by-team": "github-copilot-adoption-by-team",
+    "github-copilot-adoption-by-team-and-user": "github-copilot-adoption-by-team-and-user",
+    "monorepo-subprojects": "monorepo-subprojects",
+}
+
+# uids of the MySQL dashboards being converted; filled in by main().
+CONVERTED_UIDS: set[str] = set()
+
+
+def postgres_uid(uid: str) -> str:
+    if uid.endswith("-pg"):
+        return uid
+    return PG_UID_OVERRIDES.get(uid, f"{uid}-pg")
+
+
+def link_to_postgres_dashboard(text: str) -> str:
+    def repl(m: re.Match) -> str:
+        uid = m.group(2)
+        if uid.startswith("${") or uid in CONVERTED_UIDS:
+            return f"{m.group(1)}{postgres_uid(uid)}"
+        return m.group(0)
+    return DASHBOARD_LINK.sub(repl, text)
+
+
+def collect_uids(directory: Path) -> set[str]:
+    uids = set()
+    for json_file in directory.glob("*.json"):
+        with open(json_file, 'r', encoding='utf-8') as f:
+            uid = json.load(f).get("uid")
+        if uid:
+            uids.add(uid)
+    return uids
+
+
 def process_dashboard_recursive(obj: Any, path: str = "") -> Any:
     """
     Recursively process dashboard JSON, converting SQL and datasource references.
@@ -1338,6 +1384,9 @@ def process_dashboard_recursive(obj: Any, path: str = "") -> Any:
     elif isinstance(obj, list):
         return [process_dashboard_recursive(item, f"{path}[{i}]") for i, item in enumerate(obj)]
 
+    elif isinstance(obj, str) and "/d/" in obj:
+        return link_to_postgres_dashboard(obj)
+
     else:
         return obj
 
@@ -1356,10 +1405,14 @@ def convert_dashboard(input_path: Path, output_path: Path) -> None:
 
         # Append -pg suffix to UID to avoid collisions
         if "uid" in converted and converted["uid"]:
-            if not converted["uid"].endswith("-pg"):
-                converted["uid"] = f"{converted['uid']}-pg"
+            converted["uid"] = postgres_uid(converted["uid"])
 
         # Title kept as-is (no PostgreSQL suffix needed)
+
+        # The numeric id is assigned by the Grafana instance that stores the
+        # dashboard; a hard-coded one breaks importing into another Grafana.
+        if "id" in converted:
+            converted["id"] = None
 
         # Write output dashboard
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1389,6 +1442,8 @@ def main():
     if not input_path.exists():
         print(f"ERROR: Input path does not exist: {input_path}")
         sys.exit(1)
+
+    CONVERTED_UIDS.update(collect_uids(input_path if input_path.is_dir() else input_path.parent))
 
     # Single file conversion
     if input_path.is_file():

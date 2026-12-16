@@ -27,7 +27,7 @@
       "title": "Usage (New)",
       "tooltip": "Kiro Usage Dashboard - Credits & Messages (new format)",
       "type": "link",
-      "url": "/d/kiro_user_report"
+      "url": "/d/kiro_user_report-pg"
     },
     {
       "asDropdown": false,
@@ -39,7 +39,7 @@
       "title": "Feature Metrics",
       "tooltip": "Kiro Feature Metrics",
       "type": "link",
-      "url": "/d/kiro_feature_metrics"
+      "url": "/d/kiro_feature_metrics-pg"
     },
     {
       "asDropdown": false,
@@ -51,7 +51,7 @@
       "title": "Prompt Logging",
       "tooltip": "Kiro AI Activity Insights - Prompt Logging",
       "type": "link",
-      "url": "/d/kiro_logging"
+      "url": "/d/kiro_logging-pg"
     }
   ],
   "panels": [
