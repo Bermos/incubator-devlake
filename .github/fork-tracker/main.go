@@ -27,9 +27,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -78,7 +80,14 @@ type gh struct {
 	token  string
 	http   *http.Client
 	dryRun bool // print writes instead of sending them
+	// base and retryWait are only set by tests.
+	base      string
+	retryWait func(attempt int) time.Duration
 }
+
+// getAttempts is how often a GET is tried. GitHub answers 502/503/504 now and
+// then for a few seconds; one such answer used to fail the whole run.
+const getAttempts = 4
 
 type httpError struct {
 	status int
@@ -88,6 +97,42 @@ type httpError struct {
 func (e *httpError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.status, e.body) }
 
 func (g *gh) do(method, path string, in, out any) error {
+	attempts := 1
+	if method == "GET" {
+		// Only reads are retried: a write that timed out or got a 5xx may still
+		// have been applied, and repeating it could post a comment twice.
+		attempts = getAttempts
+	}
+	var err error
+	for attempt := 1; ; attempt++ {
+		err = g.doOnce(method, path, in, out)
+		if attempt >= attempts || !isTransient(err) {
+			return err
+		}
+		wait := time.Duration(1<<attempt) * time.Second // 2s, 4s, 8s
+		if g.retryWait != nil {
+			wait = g.retryWait(attempt)
+		}
+		fmt.Fprintf(os.Stderr, "GET %s: %v; retrying in %s\n", path, err, wait)
+		time.Sleep(wait)
+	}
+}
+
+// isTransient reports errors worth retrying: gateway and availability errors
+// from GitHub, and network errors such as timeouts or reset connections.
+func isTransient(err error) bool {
+	if err == nil {
+		return false
+	}
+	var he *httpError
+	if errors.As(err, &he) {
+		return he.status == http.StatusBadGateway || he.status == http.StatusServiceUnavailable || he.status == http.StatusGatewayTimeout
+	}
+	var ne net.Error
+	return errors.As(err, &ne) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+func (g *gh) doOnce(method, path string, in, out any) error {
 	if g.dryRun && method != "GET" {
 		b, _ := json.MarshalIndent(in, "", "  ")
 		fmt.Printf("[dry run] %s %s\n%s\n", method, path, b)
@@ -101,7 +146,11 @@ func (g *gh) do(method, path string, in, out any) error {
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, "https://api.github.com/"+strings.TrimPrefix(path, "/"), body)
+	base := g.base
+	if base == "" {
+		base = "https://api.github.com/"
+	}
+	req, err := http.NewRequest(method, base+strings.TrimPrefix(path, "/"), body)
 	if err != nil {
 		return err
 	}
