@@ -64,3 +64,15 @@ as above and empty the task, pipeline and lock tables:
 ```bash
 go test -count=1 -v -run 'TestTaskScopeLockDatabase|TestRunTaskScopeLockDatabase' ./core/runner
 ```
+
+### Blueprint save database tests
+
+`TestSaveDbBlueprintDatabase` verifies that saving a blueprint reconciles its
+connections and scopes (only changed rows are written), is atomic when a write
+fails, and that concurrent saves neither deadlock nor store a mix of two inputs.
+It uses the same DSN variables as above. The test empties the blueprint, label,
+connection and scope tables, so point it at a disposable database:
+
+```bash
+go test -count=1 -v -run TestSaveDbBlueprintDatabase ./helpers/pluginhelper/services
+```
