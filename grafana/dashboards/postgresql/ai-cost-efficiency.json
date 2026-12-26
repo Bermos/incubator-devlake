@@ -26,7 +26,7 @@
       "targetBlank": true,
       "title": "Kiro Usage Dashboard",
       "type": "link",
-      "url": "/d/kiro_user_report"
+      "url": "/d/kiro_user_report-pg"
     },
     {
       "asDropdown": false,
@@ -37,7 +37,7 @@
       "targetBlank": true,
       "title": "Cursor Usage & Cost",
       "type": "link",
-      "url": "/d/cursor_usage"
+      "url": "/d/cursor_usage-pg"
     }
   ],
   "panels": [
