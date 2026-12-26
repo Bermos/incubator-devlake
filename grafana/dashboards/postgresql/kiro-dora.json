@@ -27,7 +27,7 @@
       "title": "DORA Dashboard",
       "tooltip": "",
       "type": "link",
-      "url": "/d/qNo8_0M4z/dora"
+      "url": "/d/qNo8_0M4z-pgr6/dora"
     },
     {
       "asDropdown": false,
@@ -39,7 +39,7 @@
       "title": "Kiro Dashboard",
       "tooltip": "",
       "type": "link",
-      "url": "/d/kiro_user_data/kiro-user-data-dashboard"
+      "url": "/d/kiro_user_data-pg/kiro-user-data-dashboard"
     }
   ],
   "panels": [
