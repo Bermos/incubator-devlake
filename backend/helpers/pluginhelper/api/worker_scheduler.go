@@ -26,6 +26,7 @@ import (
 
 	"github.com/apache/devlake/core/errors"
 	"github.com/apache/devlake/core/log"
+	"github.com/apache/devlake/core/telemetry"
 
 	"github.com/panjf2000/ants/v2"
 )
@@ -53,6 +54,8 @@ type WorkerScheduler struct {
 	counter      int32
 	logger       log.Logger
 	tickInterval time.Duration
+	// sharedPacer, when set, also paces this scheduler together with others
+	sharedPacer *sharedPacer
 }
 
 //var callframeEnabled = os.Getenv("ASYNC_CF") == "true"
@@ -92,6 +95,9 @@ func (s *WorkerScheduler) SubmitBlocking(task func() errors.Error) {
 		return
 	}
 	s.waitGroup.Add(1)
+	// measured from submission, so it covers both waiting for a free worker
+	// and waiting for the rate limiter tick
+	submittedAt := time.Now()
 	s.checkError(s.pool.Submit(func() {
 		defer s.waitGroup.Done()
 
@@ -108,6 +114,12 @@ func (s *WorkerScheduler) SubmitBlocking(task func() errors.Error) {
 		case <-s.ctx.Done():
 			panic(s.ctx.Err())
 		case <-s.ticker.C:
+			if s.sharedPacer != nil {
+				if err := s.sharedPacer.Wait(s.ctx); err != nil {
+					panic(err)
+				}
+			}
+			telemetry.RecordSchedulerWait(s.ctx, time.Since(submittedAt))
 			err := task()
 			if err != nil {
 				panic(err)
@@ -179,6 +191,10 @@ func (s *WorkerScheduler) WaitAsync() errors.Error {
 func (s *WorkerScheduler) Reset(interval time.Duration) {
 	s.tickInterval = interval
 	s.ticker.Reset(interval)
+	// other clients of the same connection must slow down (or speed up) too
+	if s.sharedPacer != nil {
+		s.sharedPacer.setInterval(interval)
+	}
 }
 
 // GetTickInterval returns current tick interval of the WorkScheduler

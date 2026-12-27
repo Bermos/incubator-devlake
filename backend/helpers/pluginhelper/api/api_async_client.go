@@ -29,6 +29,7 @@ import (
 	"github.com/apache/devlake/core/errors"
 	"github.com/apache/devlake/core/log"
 	plugin "github.com/apache/devlake/core/plugin"
+	"github.com/apache/devlake/core/telemetry"
 	"github.com/apache/devlake/core/utils"
 )
 
@@ -103,6 +104,11 @@ func CreateAsyncApiClient(
 		return nil, err
 	}
 
+	shared, err := utils.StrToBoolOr(taskCtx.GetConfig("API_RATE_LIMIT_SHARED"), true)
+	if err != nil {
+		return nil, errors.BadInput.Wrap(err, "failed to parse API_RATE_LIMIT_SHARED")
+	}
+
 	logger := taskCtx.GetLogger().Nested("api async client")
 	logger.Info(
 		"creating scheduler for api \"%s\", number of workers: %d, %d reqs / %s (interval: %s)",
@@ -120,6 +126,11 @@ func CreateAsyncApiClient(
 	)
 	if err != nil {
 		return nil, errors.Default.Wrap(err, "failed to create scheduler")
+	}
+	// share the rate limit with other clients of the same connection
+	if key := apiClient.GetRateLimitKey(); key != "" && shared {
+		scheduler.sharedPacer = sharedPacerFor(key, tickInterval)
+		logger.Info("sharing the rate limit of %s with other tasks in this process", key)
 	}
 
 	// finally, wrap around api client with async semantic
@@ -196,6 +207,11 @@ func (apiClient *ApiAsyncClient) DoAsync(
 			// check whether we still have retry times and not error from handler and canceled error
 			if retry < apiClient.maxRetry && err != context.Canceled {
 				apiClient.logger.Warn(err, "retry #%d calling %s", retry, path)
+				statusCode := 0
+				if res != nil {
+					statusCode = res.StatusCode
+				}
+				telemetry.RecordAPIRetry(apiClient.WorkerScheduler.ctx, statusCode, err)
 				retry++
 				apiClient.NextTick(func() errors.Error {
 					apiClient.SubmitBlocking(request)
